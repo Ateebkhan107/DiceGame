@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>Dice Roll Fortunes</title>
+	<script src="https://cdn.tailwindcss.com"></script>
+	<script>
+		// Tailwind setup: customize shades used in the game UI
+		tailwind.config = {
+			theme: {
+				extend: {
+					colors: {
+						ink: {
+							900: '#0b1220',
+							800: '#101a2d',
+						},
+						neon: {
+							green: '#00d084',
+							gold: '#ffcc66',
+							red: '#ff5370',
+						}
+					}
+				}
+			}
+		}
+	</script>
+	<style>
+		/***** Lightweight dice roll keyframes *****/
+		@keyframes wiggle {
+			0% { transform: rotate(0deg) scale(1); }
+			25% { transform: rotate(10deg) scale(1.08); }
+			50% { transform: rotate(-8deg) scale(1.08); }
+			75% { transform: rotate(6deg) scale(1.08); }
+			100% { transform: rotate(0deg) scale(1); }
+		}
+		.dice-rolling { animation: wiggle 700ms ease-in-out infinite; }
+		/***** Subtle glass effect *****/
+		.glass { backdrop-filter: blur(8px); background-color: rgba(255,255,255,0.04); }
+		/***** Prevent number input spinners *****/
+		input[type=number]::-webkit-outer-spin-button,
+		input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+		input[type=number] { -moz-appearance: textfield; }
+	</style>
+</head>
+<body class="min-h-screen bg-ink-900 text-white selection:bg-neon-green/20">
+	<!-- App Container -->
+	<div class="mx-auto max-w-5xl px-4 py-6 sm:py-10">
+		<!-- Header -->
+		<header class="flex items-center justify-between">
+			<h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-neon-gold">Dice Roll Fortunes</h1>
+			<div class="text-right text-xs sm:text-sm glass rounded-lg px-3 py-2 border border-white/10 shadow-lg">
+				<div id="userIdDisplay" class="truncate text-white/80">User: —</div>
+				<div class="font-semibold"><span class="text-white/70">Credits:</span> <span id="balanceDisplay" class="text-neon-green">—</span></div>
+			</div>
+		</header>
+
+		<!-- Main Content Grid -->
+		<main class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+			<!-- Game Area -->
+			<section class="lg:col-span-2 glass rounded-2xl p-4 sm:p-6 border border-white/10 shadow-2xl">
+				<!-- Dice Visuals -->
+				<div class="flex flex-col items-center gap-4">
+					<div class="flex items-center justify-center gap-6 sm:gap-10">
+						<div id="dieA" class="text-6xl sm:text-7xl md:text-8xl select-none">⚀</div>
+						<div id="dieB" class="text-6xl sm:text-7xl md:text-8xl select-none">⚀</div>
+					</div>
+					<div id="rollSum" class="text-white/70 text-sm">Sum: —</div>
+				</div>
+
+				<!-- Controls -->
+				<div class="mt-6 grid gap-4">
+					<!-- Bet Input + Quick Actions -->
+					<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+						<div class="col-span-2">
+							<label for="betAmount" class="block text-xs text-white/60 mb-1">Bet Amount</label>
+							<div class="relative">
+								<input id="betAmount" type="number" min="1" step="1" inputmode="numeric"
+									class="w-full rounded-xl bg-ink-800 border border-white/10 px-4 py-3 outline-none focus:border-neon-gold focus:ring-2 focus:ring-neon-gold/30 placeholder-white/30"
+									placeholder="Enter credits" />
+								<div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-white/40">CR</div>
+							</div>
+						</div>
+						<button id="minBet" class="rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 px-3 py-3 text-sm transition">Min 10</button>
+						<button id="maxBet" class="rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 px-3 py-3 text-sm transition">Max 500</button>
+						<button id="doubleBet" class="col-span-2 sm:col-span-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 px-3 py-3 text-sm transition">Double</button>
+					</div>
+
+					<!-- Bet Type Buttons -->
+					<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+						<button id="betUnder" class="rounded-xl border border-white/10 bg-ink-800/80 hover:bg-ink-800 px-4 py-4 shadow hover:shadow-neon-green/20 transition">
+							<div class="font-bold tracking-wide">BET UNDER 7</div>
+							<div class="text-xs text-white/60">Pays 1:1</div>
+						</button>
+						<button id="betSeven" class="rounded-xl border border-white/10 bg-ink-800/80 hover:bg-ink-800 px-4 py-4 shadow hover:shadow-neon-gold/20 transition">
+							<div class="font-bold tracking-wide">BET EXACTLY 7</div>
+							<div class="text-xs text-white/60">Pays 4:1</div>
+						</button>
+						<button id="betOver" class="rounded-xl border border-white/10 bg-ink-800/80 hover:bg-ink-800 px-4 py-4 shadow hover:shadow-neon-green/20 transition">
+							<div class="font-bold tracking-wide">BET OVER 7</div>
+							<div class="text-xs text-white/60">Pays 1:1</div>
+						</button>
+					</div>
+
+					<!-- Message / Errors -->
+					<div id="messageBar" class="hidden mt-2 rounded-xl px-4 py-3 text-sm border"></div>
+					<!-- Zero Balance Action -->
+					<div id="zeroBalanceActions" class="hidden mt-3">
+						<button id="refillBtn" class="w-full rounded-xl bg-neon-green/20 hover:bg-neon-green/30 text-emerald-200 font-semibold px-4 py-3 border border-emerald-500/40 shadow transition">
+							Claim Refill (100 credits)
+						</button>
+						<div class="mt-1 text-xs text-white/60">Appears when your credits reach 0.</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- History Panel -->
+			<aside class="glass rounded-2xl p-4 sm:p-6 border border-white/10 shadow-2xl">
+				<div class="flex items-center justify-between">
+					<h2 class="font-bold">Recent Rolls</h2>
+					<button id="refreshHistory" class="text-xs text-white/60 hover:text-white/80">Refresh</button>
+				</div>
+				<ul id="historyList" class="mt-4 space-y-3 text-sm">
+					<!-- History items injected here -->
+				</ul>
+			</aside>
+		</main>
+	</div>
+
+	<!-- Toast Modal -->
+	<div id="toast" class="fixed left-1/2 -translate-x-1/2 top-4 z-50 hidden">
+		<div class="rounded-xl px-4 py-3 text-sm shadow-xl border"></div>
+	</div>
+
+	<!-- Firebase + App Logic -->
+	<script type="module">
+		/****************************************************
+		 * 1) REQUIRED GLOBALS (fill these in!)
+		 *
+		 * Ask your Firebase Console for your Web App config
+		 * and paste it below. Also set a short string for
+		 * __app_id to group your data inside Firestore.
+		 *
+		 * If you have a custom auth token from a backend,
+		 * paste it into __initial_auth_token. Otherwise,
+		 * leave it as an empty string and the app will
+		 * sign in anonymously.
+		 ****************************************************/
+		// Example placeholders — replace everything inside {...}
+		window.__app_id = "dice-prod"
+				window.__firebase_config = window.__firebase_config || {
+			apiKey: "AIzaSyBdtopzZ9EY36fJ5d3ViLXsJLRSMOsgAcw",
+			authDomain: "dice-b455c.firebaseapp.com",
+			projectId: "dice-b455c",
+			storageBucket: "dice-b455c.appspot.com",
+			messagingSenderId: "952268949695",
+			appId: "1:952268949695:web:867f74e1b101a7c019de0a"
+		};
+		window.__initial_auth_token = window.__initial_auth_token || ""; // Optional custom token
+
+		/****************************************************
+		 * 2) Firebase SDK imports
+		 ****************************************************/
+		import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
+		import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
+		import {
+			getFirestore,
+			doc,
+			getDoc,
+			setDoc,
+			onSnapshot,
+			updateDoc,
+			runTransaction,
+			collection,
+			addDoc,
+			serverTimestamp,
+			query,
+			orderBy,
+			limit,
+			getDocs
+		} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
+
+		/****************************************************
+		 * 3) UI Helpers
+		 ****************************************************/
+		const $ = (id) => document.getElementById(id);
+		const dieAEl = $('dieA');
+		const dieBEl = $('dieB');
+		const rollSumEl = $('rollSum');
+		const balanceDisplay = $('balanceDisplay');
+		const userIdDisplay = $('userIdDisplay');
+		const betAmountInput = $('betAmount');
+		const messageBar = $('messageBar');
+		const toast = $('toast');
+		const toastInner = toast.querySelector('div');
+		const historyList = $('historyList');
+		const zeroBalanceActions = $('zeroBalanceActions');
+		const refillBtn = $('refillBtn');
+
+		const btnUnder = $('betUnder');
+		const btnSeven = $('betSeven');
+		const btnOver = $('betOver');
+		const btnMin = $('minBet');
+		const btnMax = $('maxBet');
+		const btnDouble = $('doubleBet');
+		const btnRefreshHistory = $('refreshHistory');
+
+		const DIE_EMOJI = ['⚀','⚁','⚂','⚃','⚄','⚅'];
+		const INITIAL_CREDITS = 1000;
+		const MAX_HISTORY = 10;
+
+		function showMessage(text, type = 'info') {
+			messageBar.classList.remove('hidden');
+			messageBar.textContent = text;
+			const base = 'border text-sm rounded-xl px-4 py-3';
+			const types = {
+				info: 'bg-white/5 border-white/10 text-white/90',
+				success: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300',
+				error: 'bg-red-500/15 border-red-500/30 text-red-300'
+			};
+			messageBar.className = `${base} ${types[type]}`;
+		}
+
+		let toastTimeout;
+		function showToast(text, type = 'info') {
+			toast.classList.remove('hidden');
+			toastInner.textContent = text;
+			toastInner.className = 'rounded-xl px-4 py-3 text-sm shadow-xl border ' + (
+				type === 'success' ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' :
+				type === 'error' ? 'bg-red-500/15 border-red-500/30 text-red-300' :
+				'bg-white/10 border-white/20 text-white/90'
+			);
+			clearTimeout(toastTimeout);
+			toastTimeout = setTimeout(() => toast.classList.add('hidden'), 2200);
+		}
+
+		function setControlsDisabled(disabled) {
+			for (const el of [btnUnder, btnSeven, btnOver, btnMin, btnMax, btnDouble, betAmountInput]) {
+				el.disabled = disabled;
+				el.classList.toggle('opacity-50', disabled);
+				el.classList.toggle('cursor-not-allowed', disabled);
+			}
+			if (disabled) betAmountInput.blur();
+		}
+
+		function setDiceRolling(rolling) {
+			dieAEl.classList.toggle('dice-rolling', rolling);
+			dieBEl.classList.toggle('dice-rolling', rolling);
+		}
+
+		function setDiceFaces(a, b) {
+			dieAEl.textContent = DIE_EMOJI[a - 1];
+			dieBEl.textContent = DIE_EMOJI[b - 1];
+			rollSumEl.textContent = `Sum: ${a + b}`;
+		}
+
+		function parseBetAmount() {
+			const val = parseInt(betAmountInput.value, 10);
+			return Number.isFinite(val) ? val : 0;
+		}
+
+		/****************************************************
+		 * 4) Firebase Initialization + Auth
+		 ****************************************************/
+		const app = initializeApp(window.__firebase_config);
+		const auth = getAuth(app);
+		const db = getFirestore(app);
+
+		let currentUser = null;
+		let balanceUnsub = null;
+		let historyUnsub = null;
+
+		const paths = {
+			userDoc: (uid) => doc(db, 'artifacts', String(window.__app_id), 'users', uid, 'betting_game', 'user_data'),
+			historyCol: (uid) => collection(db, 'artifacts', String(window.__app_id), 'users', uid, 'betting_game', 'user_data', 'history')
+		};
+
+		async function ensureUserInitialized(uid) {
+			const uDocRef = paths.userDoc(uid);
+			const snap = await getDoc(uDocRef);
+			if (!snap.exists()) {
+				await setDoc(uDocRef, { balance: INITIAL_CREDITS, createdAt: serverTimestamp() });
+			}
+		}
+
+		async function signIn() {
+			try {
+				if (typeof window.__initial_auth_token === 'string' && window.__initial_auth_token.trim().length > 0) {
+					await signInWithCustomToken(auth, window.__initial_auth_token.trim());
+				} else {
+					await signInAnonymously(auth);
+				}
+			} catch (e) {
+				showMessage('Authentication failed. Falling back to anonymous.', 'error');
+				try { await signInAnonymously(auth); } catch (e2) {
+					showMessage('Anonymous sign-in failed. Check Firebase config.', 'error');
+					throw e2;
+				}
+			}
+		}
+
+		onAuthStateChanged(auth, async (user) => {
+			if (!user) return;
+			currentUser = user;
+			userIdDisplay.textContent = `User: ${user.uid}`;
+			showToast('Signed in', 'success');
+			try {
+				await ensureUserInitialized(user.uid);
+				subscribeToBalance(user.uid);
+				subscribeToHistory(user.uid);
+			} catch (e) {
+				showMessage('Failed to initialize user data.', 'error');
+			}
+		});
+
+		function subscribeToBalance(uid) {
+			if (balanceUnsub) balanceUnsub();
+			balanceUnsub = onSnapshot(paths.userDoc(uid), (snap) => {
+				const data = snap.data();
+				const balance = typeof data?.balance === 'number' ? data.balance : 0;
+				balanceDisplay.textContent = balance;
+				// Toggle zero-balance UI and betting controls
+				const isZero = balance <= 0;
+				zeroBalanceActions.classList.toggle('hidden', !isZero);
+				setControlsDisabled(isZero);
+			});
+		}
+
+		function renderHistoryItem(item) {
+			const li = document.createElement('li');
+			li.className = 'rounded-xl border border-white/10 bg-white/5 px-3 py-3';
+			const sign = item.winLossAmount >= 0 ? '+' : '';
+			const color = item.winLossAmount >= 0 ? 'text-emerald-300' : 'text-red-300';
+			const ts = item.timestamp?.toDate ? item.timestamp.toDate() : new Date();
+			const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(ts);
+			li.innerHTML = `
+				<div class="flex items-center justify-between">
+					<div class="font-semibold">${item.betType}</div>
+					<div class="text-white/60 text-xs">${time}</div>
+				</div>
+				<div class="mt-1 text-white/80 text-sm">Roll: [${item.diceRolls.join(', ')}] → ${item.totalRoll}</div>
+				<div class="text-white/60 text-xs">Bet: ${item.betAmount} CR</div>
+				<div class="mt-1 ${color} font-bold">${sign}${item.winLossAmount} CR</div>
+			`;
+			return li;
+		}
+
+		function subscribeToHistory(uid) {
+			if (historyUnsub) historyUnsub();
+			const q = query(paths.historyCol(uid), orderBy('timestamp', 'desc'), limit(MAX_HISTORY));
+			historyUnsub = onSnapshot(q, (qs) => {
+				historyList.innerHTML = '';
+				qs.forEach((docSnap) => {
+					const item = docSnap.data();
+					historyList.appendChild(renderHistoryItem(item));
+				});
+			});
+		}
+
+		async function forceRefreshHistory() {
+			if (!currentUser) return;
+			try {
+				const q = query(paths.historyCol(currentUser.uid), orderBy('timestamp', 'desc'), limit(MAX_HISTORY));
+				const qs = await getDocs(q);
+				historyList.innerHTML = '';
+				qs.forEach((docSnap) => historyList.appendChild(renderHistoryItem(docSnap.data())));
+				showToast('History refreshed', 'success');
+			} catch (e) {
+				showToast('Refresh failed', 'error');
+			}
+		}
+
+		async function claimRefill() {
+			if (!currentUser) return;
+			try {
+				await runTransaction(db, async (tx) => {
+					const userRef = paths.userDoc(currentUser.uid);
+					const snap = await tx.get(userRef);
+					if (!snap.exists()) throw new Error('User data missing');
+					const { balance } = snap.data();
+					if (typeof balance !== 'number') throw new Error('Invalid balance');
+					if (balance > 0) throw new Error('Refill available only at 0 credits');
+					tx.update(userRef, { balance: 100 });
+				});
+				showToast('Refill claimed: +100 CR', 'success');
+			} catch (e) {
+				showToast(e?.message || 'Refill failed', 'error');
+			}
+		}
+
+		/****************************************************
+		 * 5) Game Logic
+		 ****************************************************/
+		function randomDie() { return Math.floor(Math.random() * 6) + 1; }
+
+		function resolveOutcome(sum, betType) {
+			if (betType === 'UNDER') return sum < 7 ? 1 : 0;
+			if (betType === 'OVER') return sum > 7 ? 1 : 0;
+			if (betType === 'SEVEN') return sum === 7 ? 4 : 0;
+			return 0;
+		}
+
+		async function placeBet(betType) {
+			if (!currentUser) { showMessage('Not signed in yet.', 'error'); return; }
+			const betAmount = parseBetAmount();
+			if (!Number.isFinite(betAmount) || betAmount <= 0) {
+				showMessage('Enter a valid bet amount greater than 0.', 'error');
+				return;
+			}
+
+			setControlsDisabled(true);
+			showMessage('Rolling…', 'info');
+
+			// Rolling animation
+			setDiceRolling(true);
+			let ticks = 0;
+			const anim = setInterval(() => {
+				setDiceFaces(randomDie(), randomDie());
+				if (++ticks >= 12) { // ~1s total
+					clearInterval(anim);
+					doResolve();
+				}
+			}, 80);
+
+			const doResolve = async () => {
+				try {
+					const a = randomDie();
+					const b = randomDie();
+					const sum = a + b;
+					setDiceRolling(false);
+					setDiceFaces(a, b);
+
+					let outcomeMultiplier = resolveOutcome(sum, betType);
+					await runTransaction(db, async (tx) => {
+						const userRef = paths.userDoc(currentUser.uid);
+						const snap = await tx.get(userRef);
+						if (!snap.exists()) throw new Error('User data missing');
+						const { balance } = snap.data();
+						if (typeof balance !== 'number') throw new Error('Invalid balance');
+						if (betAmount > balance) throw new Error('Insufficient credits for this bet.');
+
+						const winLossAmount = outcomeMultiplier > 0 ? betAmount * outcomeMultiplier : -betAmount;
+						const newBalance = balance + winLossAmount;
+						tx.update(userRef, { balance: newBalance });
+
+						// Record history as separate doc
+						const hRef = paths.historyCol(currentUser.uid);
+						tx.set(doc(hRef), {
+							betAmount,
+							betType: betType === 'UNDER' ? 'Under 7' : betType === 'OVER' ? 'Over 7' : 'Exactly 7',
+							diceRolls: [a, b],
+							totalRoll: sum,
+							winLossAmount,
+							timestamp: serverTimestamp()
+						});
+					});
+
+					if (outcomeMultiplier > 0) {
+						const gain = betAmount * outcomeMultiplier;
+						showMessage(`YOU WIN! +${gain} Credits`, 'success');
+						showToast(`Win +${gain} CR`, 'success');
+					} else {
+						showMessage(`You Lost. -${betAmount} Credits`, 'error');
+						showToast(`Lost -${betAmount} CR`, 'error');
+					}
+				} catch (e) {
+					showMessage(e?.message || 'Bet failed. Try again.', 'error');
+				} finally {
+					setControlsDisabled(false);
+				}
+			};
+		}
+
+		/****************************************************
+		 * 6) Wire up UI events
+		 ****************************************************/
+		btnMin.addEventListener('click', () => { betAmountInput.value = String(Math.max(10, parseBetAmount() || 10)); });
+		btnMax.addEventListener('click', () => { betAmountInput.value = '500'; });
+		btnDouble.addEventListener('click', () => {
+			const x = parseBetAmount();
+			betAmountInput.value = String(x > 0 ? Math.min(x * 2, 1000000) : 20);
+		});
+
+		btnUnder.addEventListener('click', () => placeBet('UNDER'));
+		btnSeven.addEventListener('click', () => placeBet('SEVEN'));
+		btnOver.addEventListener('click', () => placeBet('OVER'));
+		btnRefreshHistory.addEventListener('click', forceRefreshHistory);
+		refillBtn.addEventListener('click', claimRefill);
+
+		// Sensible defaults for first-time use
+		betAmountInput.value = '10';
+		setDiceFaces(1, 1);
+		showMessage('Connecting to Firebase…', 'info');
+
+		// Kick off auth flow
+		await signIn();
+	</script>
+</body>
+</html> 
